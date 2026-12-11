@@ -1,0 +1,1 @@
+{"name":"supercon-ui-checks","private":true,"type":"module","scripts":{"test":"node --test --test-concurrency=1 tests/*.test.js"},"devDependencies":{"@playwright/test":"^1.58.0"}}
