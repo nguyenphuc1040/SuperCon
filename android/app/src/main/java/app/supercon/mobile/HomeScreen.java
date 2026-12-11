@@ -9,7 +9,9 @@ import org.json.JSONObject;
 final class HomeScreen {
     static void render(MainActivity a){
         a.root();
-        LinearLayout top=a.row();TextView brand=a.label("✳ SuperCon",23,a.FG);brand.setTypeface(Typeface.create("serif",Typeface.BOLD));top.addView(brand,new LinearLayout.LayoutParams(0,-2,1));top.addView(a.button("＋",a::showSourceDialog));top.addView(a.button("☰",a::showAppSettings));a.add(a.root,top);
+        LinearLayout top=a.row();TextView brand=a.label("✳ SuperCon",23,a.FG);brand.setTypeface(Typeface.create("serif",Typeface.BOLD));top.addView(brand,new LinearLayout.LayoutParams(0,-2,1));
+        Button plus=a.button("＋",a::showSourceDialog),settings=a.button("☰",a::showAppSettings);plus.setContentDescription("Thêm máy tính");settings.setContentDescription("Cài đặt");
+        for(Button b:new Button[]{plus,settings}){b.setTextSize(23);b.setBackgroundColor(android.graphics.Color.TRANSPARENT);top.addView(b,new LinearLayout.LayoutParams(a.dp(48),a.dp(48)));}a.add(a.root,top);
         ScrollView scroll=new ScrollView(a);LinearLayout content=a.column();scroll.addView(content);a.root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         TextView title=a.label("Thiết bị của bạn",32,a.FG);title.setTypeface(Typeface.create("serif",Typeface.NORMAL));title.setPadding(a.dp(4),a.dp(30),a.dp(4),a.dp(5));a.add(content,title);
         a.add(content,a.label("Không gian làm việc, trong tầm tay.",14,a.MUTED));
@@ -25,7 +27,7 @@ final class HomeScreen {
         TextView icon=a.label(windows?"▱":"◇",26,a.MUTED);row.addView(icon,new LinearLayout.LayoutParams(a.dp(42),-2));
         LinearLayout info=a.column();TextView name=a.label(peer.optString("name"),15,a.FG);name.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));name.setPadding(0,0,0,a.dp(4));info.addView(name);
         TextView address=a.label(peer.optString("ip"),12,a.MUTED);address.setPadding(0,0,0,a.dp(3));info.addView(address);
-        TextView state=a.label(fresh?(online?"Trực tuyến":"Ngoại tuyến"):"Đã lưu · đang cập nhật",11,online&&fresh?a.ONLINE:a.MUTED);state.setPadding(0,0,0,0);info.addView(state);row.addView(info,new LinearLayout.LayoutParams(0,-2,1));
+        TextView state=a.label(!windows?"Chưa hỗ trợ nhận điều khiển":fresh?(online?"Trực tuyến":"Ngoại tuyến"):"Đã lưu · đang cập nhật",11,windows&&online&&fresh?a.ONLINE:a.MUTED);state.setPadding(0,0,0,0);info.addView(state);row.addView(info,new LinearLayout.LayoutParams(0,-2,1));
         TextView arrow=a.label("›",26,a.MUTED);row.addView(arrow);row.setAlpha(windows&&(!fresh||online)?1f:.48f);
         if(windows&&(!fresh||online)){row.setClickable(true);row.setFocusable(true);row.setOnClickListener(v->a.selectPeer(peer));row.setContentDescription("Kết nối "+peer.optString("name"));}
         a.add(a.devices,row);

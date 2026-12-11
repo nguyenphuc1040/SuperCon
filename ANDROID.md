@@ -5,9 +5,9 @@
 ## Cài và kết nối
 
 1. Chép `dist/SuperCon-Android.apk` vào điện thoại và cài. APK ký bằng khóa cục bộ của dự án, chưa phát hành trên Google Play.
-2. Bật Tailscale trên điện thoại và Windows. Chạy SuperCon Desktop trên máy cần điều khiển.
-3. Nhập IPv4 Tailscale hoặc tên MagicDNS `.ts.net` cùng mã ghép nối của máy Windows. Chọn Lấy danh sách máy hoặc Kết nối. Mỗi máy đích cần chạy SuperCon và có mã riêng.
-4. Cho phép TCP 9876 và UDP 9877–9897 giữa hai máy. Ứng dụng không tự sửa ACL hay firewall, không cần API key quản trị tailnet. Danh sách Tailscale được đọc từ máy Windows đã ghép nối.
+2. Đăng nhập cùng tài khoản Tailscale trên điện thoại và Windows. Chạy SuperCon Desktop trên máy cần điều khiển.
+3. Thêm địa chỉ một máy Windows để lấy danh sách thiết bị, rồi bấm máy cần điều khiển. Không nhập mã ghép nối.
+4. Cho phép TCP 9876 và UDP 9877–9897 giữa hai máy. Ứng dụng không tự sửa ACL hay firewall, không cần API key quản trị tailnet. Danh sách Tailscale được đọc từ máy Windows cùng tài khoản.
 
 ## Thao tác
 
@@ -15,7 +15,7 @@
 - Bàn rê: rê một ngón di chuột, chạm nhấp trái, giữ 450 ms rồi rê để kéo; hai ngón cuộn. Giữ kéo khóa nút trái, bấm lại để thả.
 - Chạm vào ảnh để nhấp đúng vị trí; chụm hai ngón zoom 1–4×, rê ảnh đã zoom để chọn vùng nhìn. Vừa màn đặt lại zoom/pan. Bàn rê điều khiển chuột độc lập vùng nhìn.
 - Ô nhập hỗ trợ IME tiếng Việt, gửi tối đa 512 ký tự mỗi lần. Phím tắt gồm Esc, Tab, Enter, Delete, mũi tên, Win, Ctrl C/V, Alt Tab. Ctrl C/V tác động clipboard Windows; chưa đồng bộ clipboard điện thoại.
-- Rời ứng dụng sẽ đóng phiên và nhả phím/chuột. Chọn Chất lượng để kết nối lại. Chỉ địa chỉ máy được lưu; mã giữ trong bộ nhớ.
+- Rời ứng dụng sẽ đóng phiên và nhả phím/chuột. Chọn Chất lượng để kết nối lại. Không cần lưu mã ghép nối.
 
 ## Kiểm chứng
 

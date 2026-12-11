@@ -13,7 +13,6 @@ public sealed class DesktopWindow : Form
     readonly NotifyIcon tray = new() { Icon = SystemIcons.Application, Text = "SuperCon Desktop", Visible = true };
     KeyboardCapture? keyboard;
     bool closing, sessionActive, remoteFocused, captureKeys = true, awaitingHostRecovery;
-    string lastAutoPair = "";
 
     public DesktopWindow()
     {
@@ -45,7 +44,7 @@ public sealed class DesktopWindow : Form
             await web.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync("document.addEventListener('DOMContentLoaded',()=>{const s=document.querySelector('#session');if(s){const report=()=>chrome.webview.postMessage({sessionActive:!s.hidden});new MutationObserver(report).observe(s,{attributes:true,attributeFilter:['hidden']});report();}});");
             web.CoreWebView2.NavigationStarting += (_, e) => { if (e.Uri != "about:blank" && !ValidTarget(e.Uri)) e.Cancel = true; };
             web.CoreWebView2.NewWindowRequested += (_, e) => { e.Handled = true; if (ValidTarget(e.Uri)) web.CoreWebView2.Navigate(e.Uri); };
-            web.CoreWebView2.NavigationCompleted += async (_, e) => { if (e.IsSuccess) { lastAutoPair = ""; await AutoPairAsync(); await SyncCaptureAsync(); } };
+            web.CoreWebView2.NavigationCompleted += async (_, e) => { if (e.IsSuccess) { await SyncCaptureAsync(); } };
             await host.StartAsync(); web.CoreWebView2.Navigate(host.Url);
         }
         catch (Exception e)
@@ -81,21 +80,15 @@ public sealed class DesktopWindow : Form
         var enabled = captureKeys && sessionActive && remoteFocused;
         return web.ExecuteScriptAsync($"window.superconNativeCapture={(enabled ? "true" : "false")};window.dispatchEvent(new CustomEvent('supercon-native-state',{{detail:{{captureKeys:{(captureKeys ? "true" : "false")}}}}}));");
     }
-    async Task AutoPairAsync()
-    {
-        if (web.CoreWebView2 is null || !host.IsRunning || host.PairingCode.Length == 0 || web.Source?.GetLeftPart(UriPartial.Authority) != host.Url || lastAutoPair == host.PairingCode) return;
-        lastAutoPair = host.PairingCode;
-        await web.ExecuteScriptAsync($"document.querySelector('#token').value={JsonSerializer.Serialize(host.PairingCode)};document.querySelector('#pair').requestSubmit();");
-    }
     void HostChanged()
     {
         if (closing || !IsHandleCreated) return;
-        BeginInvoke(async () =>
+        BeginInvoke(() =>
         {
             if (closing) return;
             if (awaitingHostRecovery && host.IsRunning && web.CoreWebView2 is not null)
             { awaitingHostRecovery = false; web.CoreWebView2.Navigate(host.Url); }
-            else await AutoPairAsync();
+
         });
     }
     void ShowHosting() { using var settings = new HostSettingsDialog(host); settings.ShowDialog(this); }

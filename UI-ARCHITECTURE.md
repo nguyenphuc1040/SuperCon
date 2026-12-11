@@ -17,7 +17,7 @@ Giao diện desktop dùng bố cục ấm, thanh bên và typography lấy cảm
 | `web/app.js` | Điều phối xác thực, phiên WebRTC/WebSocket và báo cáo video; không chứa markup màn hình |
 | `src/assets.rs` | Nhúng các module vào executable và chỉ phục vụ danh sách asset cho phép |
 
-Desktop không mount bộ điều khiển cảm ứng. Vùng remote nhận input trực tiếp; chỉ chất lượng, toàn màn hình, ngắt phiên và thông số nằm trong thanh/menu. Theme được lưu cục bộ; mã ghép nối không lưu bền vững.
+Desktop không mount bộ điều khiển cảm ứng. Vùng remote nhận input trực tiếp; chỉ chất lượng, toàn màn hình, ngắt phiên và thông số nằm trong thanh/menu. Theme được lưu cục bộ; thiết bị cùng tài khoản Tailscale kết nối không cần mã.
 
 ## Windows native
 
@@ -30,8 +30,8 @@ Desktop không mount bộ điều khiển cảm ứng. Vùng remote nhận input
 | `KeyboardCapture.cs` | Phím hệ thống, chỉ khi vùng remote có focus; Ctrl+Shift+F12 để thoát |
 | `ProcessLifetime.cs` | Đóng host/encoder theo vòng đời cửa sổ |
 
-Bridge không gửi mã của host cục bộ cho trang remote. Ghép nối tự động chỉ thực hiện trên đúng origin của host đang chạy trên máy này.
+Bridge không gửi token nội bộ cho trang web. Máy chủ xác minh cùng chủ tài khoản Tailscale bằng whois trước khi cho phép API và WebSocket.
 
 ## Kiểm tra
 
-`npm test` kiểm tra native và browser bằng host/GPU/Tailscale thật. Có xác nhận desktop không chứa các nút cảm ứng, viewport không gây cuộn trang, phiên video vẫn hoạt động, đổi chất lượng/JPEG, toàn màn hình, hiện lại ô mã sau thu hồi và dừng host khi cửa sổ bị đóng đột ngột. Kiểm thử điện thoại trình duyệt giữ bàn rê và zoom; APK Android native không bị thay đổi bởi đợt polish desktop này.
+`npm test` kiểm tra native và browser bằng host/GPU/Tailscale thật. Có xác nhận desktop không chứa các nút cảm ứng, viewport không gây cuộn trang, phiên video vẫn hoạt động, đổi chất lượng/JPEG, toàn màn hình, không có ô nhập mã và dừng host khi cửa sổ bị đóng đột ngột. Kiểm thử điện thoại trình duyệt giữ bàn rê và zoom; APK Android native không bị thay đổi bởi đợt polish desktop này.

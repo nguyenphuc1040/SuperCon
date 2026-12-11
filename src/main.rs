@@ -1,6 +1,7 @@
 mod assets;
 mod desktop;
 mod process_job;
+mod tailscale_auth;
 mod video;
 use axum::{
     extract::{
@@ -55,26 +56,29 @@ fn authorized(h: &HeaderMap, a: &App) -> bool {
     h.get("authorization").and_then(|v| v.to_str().ok())
         == Some(format!("Bearer {}", a.token.read().unwrap()).as_str())
 }
-async fn peers(State(a): State<App>, h: HeaderMap) -> impl IntoResponse {
-    if !authorized(&h, &a) {
+async fn peers() -> impl IntoResponse {
+    discovery_payload().await
+}
+async fn discovery(ConnectInfo(peer): ConnectInfo<std::net::SocketAddr>) -> impl IntoResponse {
+    let permitted = match peer.ip() {
+        std::net::IpAddr::V4(ip) => {
+            let b = ip.octets();
+            b[0] == 100 && (b[1] & 192) == 64
+        }
+        _ => false,
+    };
+    if !permitted {
         return (
-            StatusCode::UNAUTHORIZED,
-            Json(json!({"error":"Cần mã ghép nối"})),
+            StatusCode::FORBIDDEN,
+            Json(json!({"error":"Chỉ có thể khám phá thiết bị qua Tailscale"})),
         );
     }
     discovery_payload().await
 }
-// Device metadata is discoverable inside the tailnet; viewing or controlling a
-// desktop still requires the host's pairing code at /api/check and /ws.
-async fn discovery(ConnectInfo(peer): ConnectInfo<std::net::SocketAddr>) -> impl IntoResponse {
-    let permitted=match peer.ip(){std::net::IpAddr::V4(ip)=>{let b=ip.octets();b[0]==100&&(b[1]&192)==64},_=>false};
-    if !permitted{return (StatusCode::FORBIDDEN,Json(json!({"error":"Chỉ có thể khám phá thiết bị qua Tailscale"})));}
-    discovery_payload().await
-}
-async fn discovery_payload() -> (StatusCode,Json<Value>) {
+async fn discovery_payload() -> (StatusCode, Json<Value>) {
     match tailscale().await {
         Ok(v) => {
-            let list: Vec<Value> = v["Peer"].as_object().into_iter().flat_map(|p| p.values()).chain(std::iter::once(&v["Self"])).map(|p| json!({"name":p["HostName"],"dns":p["DNSName"],"os":p["OS"],"online":p["Online"],"ip":p["TailscaleIPs"][0],"self":p["ID"]==v["Self"]["ID"]})).collect();
+            let list: Vec<Value> = v["Peer"].as_object().into_iter().flat_map(|p| p.values()).chain(std::iter::once(&v["Self"])).filter(|p| p["UserID"].as_u64().is_some_and(|id| id > 0 && Some(id) == v["Self"]["UserID"].as_u64()) && p["Tags"].as_array().is_none_or(Vec::is_empty)).map(|p| json!({"name":p["HostName"],"dns":p["DNSName"],"os":p["OS"],"online":p["Online"],"ip":p["TailscaleIPs"][0],"self":p["ID"]==v["Self"]["ID"]})).collect();
             (StatusCode::OK, Json(json!({"peers":list})))
         }
         Err(e) => (StatusCode::SERVICE_UNAVAILABLE, Json(json!({"error":e}))),
@@ -86,7 +90,6 @@ async fn upgrade(ws: WebSocketUpgrade, State(a): State<App>) -> impl IntoRespons
 }
 #[derive(Deserialize)]
 struct Auth {
-    token: String,
     #[serde(default)]
     transport: String,
 }
@@ -98,9 +101,7 @@ async fn session(mut ws: WebSocket, a: App) {
         }
     }
     let auth = match tokio::time::timeout(Duration::from_secs(10), ws.recv()).await {
-        Ok(Some(Ok(Message::Text(t)))) => serde_json::from_str::<Auth>(&t)
-            .ok()
-            .filter(|x| x.token == *a.token.read().unwrap()),
+        Ok(Some(Ok(Message::Text(t)))) => serde_json::from_str::<Auth>(&t).ok(),
         _ => None,
     };
     if auth.is_none() {
@@ -273,13 +274,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         )
         .route(
             "/api/capabilities",
-            get(|State(a): State<App>, h: HeaderMap| async move {
-                if !authorized(&h, &a) {
-                    return (
-                        StatusCode::UNAUTHORIZED,
-                        Json(json!({"error":"Cần ghép nối"})),
-                    );
-                }
+            get(|| async move {
                 match video::encoder().await {
                     Ok(e) => (StatusCode::OK, Json(json!({"hardware":e,"maxFps":60}))),
                     Err(e) => (StatusCode::OK, Json(json!({"hardware":null,"error":e}))),
@@ -287,16 +282,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             }),
         )
         .route("/ws", get(upgrade))
-        .route(
-            "/api/check",
-            post(|State(a): State<App>, h: HeaderMap| async move {
-                if authorized(&h, &a) {
-                    StatusCode::NO_CONTENT
-                } else {
-                    StatusCode::UNAUTHORIZED
-                }
-            }),
-        )
+        .route("/api/check", post(|| async { StatusCode::NO_CONTENT }))
+        .layer(axum::middleware::from_fn(tailscale_auth::guard))
         .with_state(a);
     let listener = tokio::net::TcpListener::bind(format!("{ip}:9876")).await?;
     axum::serve(

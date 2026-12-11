@@ -3,18 +3,15 @@ import { icon } from './icons.js';
 export function homeMarkup() {
   return `<main id="home"><div class="home-content">
     <section class="welcome"><span class="welcome-mark">✳</span><h1>Không gian làm việc<br>của bạn, ở mọi nơi.</h1><p>Chọn một máy tính để bắt đầu.</p></section>
-    <section id="pair-panel" class="pair-card"><div class="section-heading"><h2>Ghép nối với máy tính này</h2><span class="small-label">Tailscale</span></div>
-      <p>Nhập mã hiển thị trong SuperCon trên máy bạn muốn điều khiển.</p>
-      <form id="pair"><label class="sr-only" for="token">Mã ghép nối</label><div class="field-row"><input id="token" type="password" autocomplete="off" required placeholder="Mã ghép nối"><button type="submit" class="primary">Ghép nối ${icon('arrow')}</button></div></form>
-    </section><p id="error" class="error" role="alert"></p>
+    <p id="error" class="error" role="alert"></p>
     <section class="devices-section"><div class="section-heading"><h2>Thiết bị của bạn <span id="device-count" class="count"></span></h2><div class="list-tools"><label class="search-field">${icon('search')}<input id="device-search" aria-label="Tìm thiết bị" placeholder="Tìm thiết bị"></label><button id="refresh" class="icon-button" aria-label="Làm mới danh sách" title="Làm mới">${icon('refresh')}</button></div></div>
-      <div id="peers" class="device-list"><div class="empty-state">${icon('monitor')}<p>Ghép nối để xem các máy trong mạng Tailscale.</p></div></div>
+      <div id="peers" class="device-list"><div class="empty-state">${icon('monitor')}<p>Đang tải thiết bị cùng tài khoản Tailscale…</p></div></div>
       <p class="list-note">Mỗi máy Windows cần mở SuperCon để nhận kết nối.</p>
     </section>
   </div></main>`;
 }
 
-export function createDeviceList({ connect, navigate, paired, status, error }) {
+export function createDeviceList({ connect, navigate, status, error }) {
   let devices = [];
   function render() {
     const query = document.querySelector('#device-search').value.toLocaleLowerCase('vi');
@@ -54,12 +51,12 @@ export function createDeviceList({ connect, navigate, paired, status, error }) {
   }
   document.querySelector('#device-search').addEventListener('input', render);
   return {
-    async load(token) {
+    async load() {
       try {
-        const response = await fetch('/api/peers', { headers: { Authorization: `Bearer ${token}` } });
-        const data = await response.json(); if (!response.ok) { if (response.status === 401) paired(false); throw Error(data.error); }
+        const response = await fetch('/api/peers');
+        const data = await response.json(); if (!response.ok) { throw Error(data.error); }
         devices = data.peers.sort((a,b) => Number(b.self)-Number(a.self) || Number(b.online)-Number(a.online));
-        render(); paired(true); status('Đã ghép nối'); error('');
+        render(); status('Sẵn sàng · cùng tài khoản Tailscale'); error(''); return true;
       } catch (e) { error(e.message); }
     }
   };

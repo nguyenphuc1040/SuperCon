@@ -4,7 +4,7 @@ import {spawn} from 'node:child_process';
 import {chromium} from '@playwright/test';
 import {mkdir,writeFile} from 'node:fs/promises';
 
-test('native Windows shell starts host, auto-pairs, plays hardware video and cleans up on crash',{timeout:120000},async()=>{
+test('native Windows shell starts host, verifies Tailscale identity, plays hardware video and cleans up on crash',{timeout:120000},async()=>{
  const child=spawn('dist/Desktop/SuperCon.Desktop.exe',[],{env:{...process.env,SUPERCON_DESKTOP_TEST:'1',WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:'--remote-debugging-port=9223'},stdio:'ignore'});
  let browser,base;
  try {
@@ -38,15 +38,9 @@ test('native Windows shell starts host, auto-pairs, plays hardware video and cle
   await page.locator('#fullscreen').click();
   await page.waitForFunction(()=>document.fullscreenElement===null);
   await writeFile('test-results/native-video.json',JSON.stringify(await page.evaluate(()=>window.superconStats),null,2));
-  const revoked=await page.evaluate(async()=>{
-   const token=document.querySelector('#token').value;
-   return (await fetch('/api/local/control',{method:'POST',headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json'},body:JSON.stringify({disconnect:true})})).status;
-  });
-  assert.equal(revoked,200);
-  await page.waitForFunction(()=>!document.querySelector('#home').hidden,{},{timeout:10000});
-  assert.equal(await page.locator('#pair-panel').isVisible(),true,'New pairing code cannot be entered after revocation');
-  const oldCodeStatus=await page.evaluate(async()=> (await fetch('/api/peers',{headers:{Authorization:`Bearer ${document.querySelector('#token').value}`}})).status);
-  assert.equal(oldCodeStatus,401,'Revoked pairing code was still accepted');
+  assert.equal(await page.locator('#pair, #token').count(),0);
+  await page.locator('#disconnect').click();
+  assert.equal(await page.locator('#home').isVisible(),true);
  } finally {
   // Kill the UI without graceful FormClosing to verify Windows job lifetime protection.
   child.kill();if(browser)await browser.close();

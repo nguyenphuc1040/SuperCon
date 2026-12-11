@@ -25,17 +25,17 @@ final class RemoteSession implements AutoCloseable {
     VideoTrack track;
     volatile boolean closed;
     boolean sentOffer;
-    final String base,token;
+    final String base;
     final int width,fps,bitrate;
     long previousFrames,previousBytes,previousTime;
     String encoder="H.264";
 
-    RemoteSession(String base,String token,int width,int fps,int bitrate,EglBase.Context egl,VideoSink sink,Listener listener){this.base=base;this.token=token;this.width=width;this.fps=fps;this.bitrate=bitrate;this.egl=egl;this.sink=sink;this.listener=listener;}
+    RemoteSession(String base,int width,int fps,int bitrate,EglBase.Context egl,VideoSink sink,Listener listener){this.base=base;this.width=width;this.fps=fps;this.bitrate=bitrate;this.egl=egl;this.sink=sink;this.listener=listener;}
     static JSONObject json(Object... pairs){JSONObject v=new JSONObject();try{for(int i=0;i<pairs.length;i+=2)v.put((String)pairs[i],pairs[i+1]);}catch(Exception e){throw new IllegalArgumentException(e);}return v;}
     void open(){
         listener.status("Đang ghép nối qua Tailscale…");
         socket=http.newWebSocket(new Request.Builder().url(base.replace("http://","ws://")+"/ws").build(),new WebSocketListener(){
-            @Override public void onOpen(WebSocket ws,Response response){ws.send(json("token",token,"transport","webrtc").toString());}
+            @Override public void onOpen(WebSocket ws,Response response){ws.send(json("transport","webrtc").toString());}
             @Override public void onMessage(WebSocket ws,String text){if(closed)return;try{
                 JSONObject v=new JSONObject(text);
                 if(v.has("error")){fail(v.getString("error"));return;}

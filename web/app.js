@@ -9,7 +9,7 @@ const ui = mountApp(), viewport = createViewport();
 let mobile;
 const input = createRemoteInput({ send, getMode: () => mobile?.mode || 'direct', resetUI: () => mobile?.reset() });
 if (ui.touch) mobile = createMobileControls({ send, input, viewport });
-let token = '', ws, pc, pointer, control;
+let ws, pc, pointer, control;
 let statsTimer, frameUrl, decoderBusy = false, negotiation = 0, encoderLabel = '', previousStats;
 let wantsConnection = false, reconnectTimer, retries = 0, jpegFrames = 0, lastJpeg = performance.now();
 const profiles = {fast:{width:1280,fps:60,bitrate:6000},balanced:{width:1920,fps:60,bitrate:12000},sharp:{width:1920,fps:60,bitrate:20000},low:{width:1280,fps:30,bitrate:3000}};
@@ -21,9 +21,8 @@ function send(o) {
 }
 const state = value => ui.status(value), error = value => ui.error(value), fit = () => viewport.fit();
 function streamError(value) { $('#sessionerror').textContent = value; $('#sessionerror').hidden = !value; }
-const devices = createDeviceList({ connect, navigate: ip => { if (/^100\.(\d{1,3}\.){2}\d{1,3}$/.test(ip)) location.href = 'http://' + ip + ':9876/'; }, paired: ui.paired, status: state, error });
-const load = () => devices.load(token);
-$('#pair').onsubmit = async event => { event.preventDefault(); token = $('#token').value.trim(); await load(); };
+const devices = createDeviceList({ connect, navigate: ip => { if (/^100\.(\d{1,3}\.){2}\d{1,3}$/.test(ip)) location.href = 'http://' + ip + ':9876/?connect=1'; }, status: state, error });
+const load = () => devices.load();
 $('#refresh').onclick = load;
 $('#devices-home').onclick = () => { if (!$('#session').hidden) disconnect(); };
 function closeVideo() {
@@ -81,13 +80,13 @@ function connect(retry = false) {
   if(!retry){retries=0;wantsConnection=true;}clearTimeout(reconnectTimer);
   if(ws){ws.onclose=null;ws.close();}closeVideo();
   const socket = new WebSocket(`${location.protocol==='https:'?'wss':'ws'}://${location.host}/ws`);ws=socket;socket.binaryType='blob';state('Đang kết nối…');
-  socket.onopen = () => socket.send(JSON.stringify({token,transport:$('#transport').value}));
+  socket.onopen = () => socket.send(JSON.stringify({transport:$('#transport').value}));
   socket.onmessage = async e => {
     if(socket !== ws)return;
     try {
       if(typeof e.data === 'string') {
         const m=JSON.parse(e.data);
-        if(m.revoked){disconnect();ui.paired(false);error('Chủ máy đã ngắt phiên và đổi mã ghép nối. Cần mã mới để kết nối lại.');return;}
+        if(m.revoked){disconnect();error('Chủ máy đã ngắt phiên. Chọn thiết bị để kết nối lại.');return;}
         if(m.error){error(m.error);disconnect();return;}
         if(m.videoError){streamError(m.videoError);return;}
         if(m.answer && pc)await pc.setRemoteDescription(m.answer);
@@ -111,7 +110,7 @@ function connect(retry = false) {
   socket.onclose=()=> {
     if(socket!==ws)return;closeVideo();
     if(wantsConnection && retries<6){const wait=Math.min(8000,1000*2**retries++);state(`Mất kết nối · thử lại ${retries}/6`);streamError('Đang kết nối lại…');reconnectTimer=setTimeout(()=>connect(true),wait);}
-    else {disconnect();error('Phiên đã đóng. Kiểm tra máy chủ, mã ghép nối và Tailscale.');}
+    else {disconnect();error('Phiên đã đóng. Kiểm tra máy chủ và tài khoản Tailscale.');}
   };
   socket.onerror=()=>state('Lỗi kết nối');
 }
@@ -127,3 +126,5 @@ $('#transport').onchange = () => connect();
 function quality() { const p = profiles[$('#quality').value]; if ($('#transport').value === 'webrtc') negotiate().catch(e => streamError(e.message)); else send({type:'quality',width:p.width,quality:$('#quality').value === 'sharp' ? 80 : 65}); }
 $('#quality').onchange = quality;
 addEventListener('beforeunload', () => { wantsConnection = false; });
+
+load().then(ready => { if (ready && new URLSearchParams(location.search).get('connect') === '1') { history.replaceState(null, '', location.pathname); connect(); } });

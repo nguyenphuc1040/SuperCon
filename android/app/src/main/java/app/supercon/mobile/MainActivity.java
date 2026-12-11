@@ -18,7 +18,7 @@ import java.util.Locale;
 
 public final class MainActivity extends Activity implements RemoteSession.Listener {
     int BG,PANEL,FG,MUTED,LIME,ONLINE;
-    DeviceRepository repository; PairingVault vault; JSONArray knownPeers=new JSONArray();
+    DeviceRepository repository; JSONArray knownPeers=new JSONArray();
     EditText searchField; boolean freshDevices,destroyed; int discoveryRound; long lastRefreshAt;
     LinearLayout root;
     EditText hostField,codeField,textInput;
@@ -28,7 +28,7 @@ public final class MainActivity extends Activity implements RemoteSession.Listen
     FrameLayout videoBox;
     EglBase egl;
     RemoteSession session;
-    String base="",pairingCode="",lastStatus="",lastStats="";
+    String base="",lastStatus="",lastStats="";
     boolean inSession,dragLocked,fullVideo;
     int profile=0;
     float zoom=1,panX,panY;
@@ -43,7 +43,7 @@ public final class MainActivity extends Activity implements RemoteSession.Listen
         BG=dark?0xff292825:0xfffaf9f5;PANEL=dark?0xff32312d:0xfff0eee6;FG=dark?0xffeeeae1:0xff302e29;MUTED=dark?0xffa5a195:0xff77746c;LIME=dark?0xffd38a69:0xffb7674b;ONLINE=dark?0xffa2b393:0xff61785b;
         getWindow().setStatusBarColor(BG);getWindow().setNavigationBarColor(BG);getWindow().getDecorView().setSystemUiVisibility(dark?0:View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
         PeerConnectionFactory.initialize(PeerConnectionFactory.InitializationOptions.builder(this).setEnableInternalTracer(false).createInitializationOptions());egl=EglBase.create();
-        repository=new DeviceRepository(this);vault=new PairingVault(this);String legacy=getPreferences(0).getString("host","");if(repository.source().isEmpty()&&!legacy.isEmpty())try{repository.source(legacy);}catch(Exception ignored){}
+        repository=new DeviceRepository(this);String legacy=getPreferences(0).getString("host","");if(repository.source().isEmpty()&&!legacy.isEmpty())try{repository.source(legacy);}catch(Exception ignored){}
         applyProvisioning(getIntent());showHome();
     }
     int dp(float n){return Math.round(n*getResources().getDisplayMetrics().density);}
@@ -71,7 +71,9 @@ public final class MainActivity extends Activity implements RemoteSession.Listen
     void renderDevices(){
         if(inSession||devices==null)return;devices.removeAllViews();
         String query=searchField==null?"":searchField.getText().toString().toLowerCase(Locale.ROOT);int count=0;
-        for(int i=0;i<knownPeers.length();i++){JSONObject p=knownPeers.optJSONObject(i);if(p==null)continue;if(!(p.optString("name")+" "+p.optString("ip")).toLowerCase(Locale.ROOT).contains(query))continue;HomeScreen.addPeer(this,p,freshDevices);count++;}
+        java.util.ArrayList<JSONObject> sorted=new java.util.ArrayList<>();for(int i=0;i<knownPeers.length();i++){JSONObject p=knownPeers.optJSONObject(i);if(p!=null)sorted.add(p);}
+        sorted.sort((a,b)->{int wa="windows".equals(a.optString("os"))?1:0,wb="windows".equals(b.optString("os"))?1:0;if(wa!=wb)return wb-wa;if(a.optBoolean("online")!=b.optBoolean("online"))return b.optBoolean("online")?1:-1;if(a.optBoolean("self")!=b.optBoolean("self"))return b.optBoolean("self")?1:-1;return a.optString("name").compareToIgnoreCase(b.optString("name"));});
+        for(JSONObject p:sorted){if(!(p.optString("name")+" "+p.optString("ip")).toLowerCase(Locale.ROOT).contains(query))continue;HomeScreen.addPeer(this,p,freshDevices);count++;}
         if(count==0){TextView empty=label(query.isEmpty()?"Chưa có máy tính. Bấm ＋ để thêm nguồn danh sách.":"Không tìm thấy máy phù hợp.",14,MUTED);empty.setPadding(dp(12),dp(30),dp(12),dp(30));add(devices,empty);}
     }
     void refreshDiscovery(){
@@ -93,24 +95,17 @@ public final class MainActivity extends Activity implements RemoteSession.Listen
     }
     void selectPeer(JSONObject peer){
         try{base=normalize(peer.optString("ip"));}catch(Exception e){status(e.getMessage());return;}
-        pairingCode=vault.read(base);if(pairingCode.isEmpty())showPairDialog(peer.optString("name"),"");else verifyPairing(peer.optString("name"),pairingCode);
+        verifyAccount(peer.optString("name"));
     }
-    void showPairDialog(String name,String problem){
-        final String server=base;EditText code=field("Mã ghép nối",true);code.setSaveEnabled(false);code.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
-        LinearLayout content=column();content.setPadding(dp(22),0,dp(22),0);add(content,label(problem.isEmpty()?"Nhập mã trong Cài đặt → Chia sẻ máy này trên "+name+". App sẽ ghi nhớ máy này an toàn.":problem,14,MUTED));add(content,code);
-        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Ghép nối "+name).setView(content).setPositiveButton("Kết nối",null).setNegativeButton("Huỷ",null).create();
-        dialog.setOnShowListener(v->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(button->{String secret=code.getText().toString().trim();if(secret.isEmpty()){code.setError("Nhập mã ghép nối");return;}if(!base.equals(server)){dialog.dismiss();return;}dialog.dismiss();verifyPairing(name,secret);}));dialog.show();
-    }
-    void verifyPairing(String name,String secret){
-        final String server=base;status("Đang ghép nối "+name+"…");
-        Request request=new Request.Builder().url(server+"/api/check").header("Authorization","Bearer "+secret).post(RequestBody.create(new byte[0],null)).build();
+    void verifyAccount(String name){
+        final String server=base;status("Đang kết nối "+name+"…");
+        Request request=new Request.Builder().url(server+"/api/check").post(RequestBody.create(new byte[0],null)).build();
         http.newCall(request).enqueue(new Callback(){
             public void onFailure(Call call,IOException e){status("Không mở được máy. Kiểm tra Tailscale và SuperCon trên máy đích.");}
-            public void onResponse(Call call,Response response){try(Response r=response){int result=r.code();runOnUiThread(()->{
+            public void onResponse(Call call,Response response){try(Response r=response){final int result=r.code();final boolean success=r.isSuccessful();runOnUiThread(()->{
                 if(destroyed||inSession||!base.equals(server))return;
-                if(result==401){vault.forget(server);pairingCode="";showPairDialog(name,"Mã chưa đúng hoặc máy tính đã đổi mã. Nhập mã hiện tại trên máy tính.");return;}
-                if(!r.isSuccessful()){status("Máy chủ trả lỗi "+result);return;}
-                try{vault.save(server,secret);pairingCode=secret;begin();}catch(Exception e){status("Không lưu được ghép nối an toàn: "+e.getMessage());}
+                if(!success){status(result==403?"Thiết bị phải dùng cùng tài khoản Tailscale với máy đích.":"Máy chủ trả lỗi "+result);return;}
+                begin();
             });}}
         });
     }
@@ -123,7 +118,7 @@ public final class MainActivity extends Activity implements RemoteSession.Listen
         if(session!=null)session.close();inSession=true;dragLocked=false;zoom=1;panX=panY=0;
         if(renderer==null){renderer=new SurfaceViewRenderer(this);renderer.init(egl.getEglBaseContext(),new RendererCommon.RendererEvents(){public void onFirstFrameRendered(){}public void onFrameResolutionChanged(int w,int h,int rotation){videoAspect=rotation%180==0?(float)w/h:(float)h/w;}});renderer.setEnableHardwareScaler(true);renderer.setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FIT);}
         buildSessionLayout();getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        int[] p=profiles[profile];session=new RemoteSession(base,pairingCode,p[0],p[1],p[2],egl.getEglBaseContext(),renderer,this);session.open();
+        int[] p=profiles[profile];session=new RemoteSession(base,p[0],p[1],p[2],egl.getEglBaseContext(),renderer,this);session.open();
     }
     void buildSessionLayout(){
         if(renderer.getParent() instanceof android.view.ViewGroup)((android.view.ViewGroup)renderer.getParent()).removeView(renderer);
