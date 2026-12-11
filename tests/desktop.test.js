@@ -4,7 +4,7 @@ import {spawn} from 'node:child_process';
 import {chromium} from '@playwright/test';
 import {mkdir,writeFile} from 'node:fs/promises';
 
-test('native Windows shell starts host, verifies Tailscale identity, plays hardware video and cleans up on crash',{timeout:120000},async()=>{
+test('native Windows shell starts host, verifies Tailscale identity, plays H.264 video and cleans up on crash',{timeout:120000},async()=>{
  const child=spawn('dist/Desktop/SuperCon.Desktop.exe',[],{env:{...process.env,SUPERCON_DESKTOP_TEST:'1',WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:'--remote-debugging-port=9223'},stdio:'ignore'});
  let browser,base;
  try {

@@ -31,7 +31,7 @@ function closeVideo() {
   $('#video').srcObject = null;previousStats = null;
 }
 async function negotiate() {
-  closeVideo();streamError('');encoderLabel = '';$('#streaminfo').textContent = 'Đang bắt tay WebRTC và kiểm tra bộ mã hóa GPU…';
+  closeVideo();streamError('');encoderLabel = '';$('#streaminfo').textContent = 'Đang bắt tay WebRTC và kiểm tra bộ mã hóa GPU / CPU…';
   const round = negotiation;
   const peer = new RTCPeerConnection({iceServers:[],bundlePolicy:'max-bundle'});pc = peer;
   const transceiver = peer.addTransceiver('video',{direction:'recvonly'});

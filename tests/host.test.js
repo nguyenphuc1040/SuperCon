@@ -5,7 +5,7 @@ import {request} from 'node:http';
 import {chromium} from '@playwright/test';
 import {mkdir,writeFile} from 'node:fs/promises';
 
-test('hardware WebRTC, authentication, discovery, reconnect and JPEG fallback', {timeout:180000}, async()=>{
+test('GPU/CPU WebRTC, authentication, discovery, reconnect and JPEG fallback', {timeout:180000}, async()=>{
  const child=spawn('dist/SuperCon.exe',[],{stdio:['ignore','pipe','pipe']});
  let output='';
  try {
@@ -43,9 +43,11 @@ test('hardware WebRTC, authentication, discovery, reconnect and JPEG fallback', 
     if(!mobile){
       await page.waitForTimeout(10000);
       const stats=await page.evaluate(()=>window.superconStats);
-      await writeFile('test-results/hardware-stream.json',JSON.stringify(stats,null,2));
-      assert.ok(stats.fps>40,`Expected sustained hardware video, received ${stats.fps} fps`);
-      assert.ok(stats.encoder.match(/AMF|NVENC|Quick Sync/));
+      await writeFile('test-results/encoder-stream.json',JSON.stringify(stats,null,2));
+      const software=stats.encoder.includes('CPU');
+      assert.ok(stats.fps>(software?15:40),`Expected sustained video, received ${stats.fps} fps (${stats.encoder})`);
+      assert.ok(stats.encoder.match(/AMF|NVENC|Quick Sync|CPU/));
+      if(software){assert.ok(stats.width<=1280);assert.ok(stats.fps<=35);}
     }
     if(mobile){
       assert.equal(await page.locator('#trackpad').isVisible(),true);

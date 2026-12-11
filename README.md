@@ -8,7 +8,7 @@
 2. Tailscale phải đang đăng nhập trên cả hai máy. Cho phép **TCP 9876** cho giao diện/kết nối và **UDP 9877–9897** cho video, trong Tailscale ACL và Windows Firewall nếu bị chặn. Ứng dụng không tự sửa ACL hay firewall, không mở cổng router.
 3. Đăng nhập cùng tài khoản Tailscale trên các máy. Danh sách thiết bị tự tải; bấm máy Windows để kết nối trực tiếp, không nhập mã. Kết nối mới cho phép nhập địa chỉ Tailscale hoặc MagicDNS `.ts.net`.
 4. Danh sách thiết bị lấy từ `tailscale status --json`; online chỉ có nghĩa Tailscale online. Mỗi máy Windows đích cần chạy SuperCon. Máy Android hiện chỉ làm client.
-5. Trong phiên, nút **Cài đặt phiên** chứa chất lượng 1080p60 / 720p60 và đường truyền. Ứng dụng thử NVENC, AMD AMF, Intel QSV bằng cách mã hóa thực tế rồi chọn bộ hoạt động. Nếu tất cả thất bại, hiển thị lỗi driver; không âm thầm đổi sang CPU. Có thể chọn JPEG tương thích tối đa khoảng 15 fps.
+5. Trong phiên, nút **Cài đặt phiên** chứa chất lượng 1080p60 / 720p60 và đường truyền. Ứng dụng thử NVENC, AMD AMF, Intel QSV bằng cách mã hóa thực tế rồi chọn bộ hoạt động. Nếu GPU không hỗ trợ, ứng dụng tự dùng H.264 x264 trên CPU với preset ultrafast/zerolatency, giới hạn tối đa 720p30. Bộ mã hóa đang dùng hiển thị trong Thông số kết nối. Có thể chọn JPEG tương thích tối đa khoảng 15 fps.
 6. Trong **Chia sẻ máy này**, **Chỉ cho phép xem màn hình** chặn input; **Ngắt phiên hiện tại** đóng phiên đang chạy. Máy cùng tài khoản có thể chủ động kết nối lại; **Dừng chia sẻ** để chặn mọi kết nối mới. **Dừng chia sẻ** dừng host. Đóng ứng dụng dừng toàn bộ tiến trình; Thu xuống khay trong Cài đặt giữ chia sẻ và thông báo rõ.
 7. Desktop dùng chuột và bàn phím thật, không có bàn rê/nút chuột/bàn phím ảo. Phím hệ thống được chuyển tới máy từ xa khi vùng màn hình được chọn. **Ctrl+Shift+F12** trả phím về máy này; bật lại trong Cài đặt phiên. Ctrl+Alt+Del và secure desktop của Windows không hỗ trợ.
 
@@ -18,11 +18,11 @@ Windows 10/11 x64 cần Microsoft Edge WebView2 Runtime (thường đi kèm Edge
 
 ## Đường video và độ trễ
 
-DXGI Desktop Duplication (`ddagrab`) → FFmpeg H.264 hardware encoder → RTP localhost → Rust WebRTC → DTLS/SRTP qua Tailscale → WebView2/browser. Chỉ quảng bá ICE IPv4 của Tailscale; không cấu hình public STUN/TURN. Chuột dùng DataChannel unordered/unreliable để tránh chờ gói cũ; phím/nút dùng DataChannel reliable. WebSocket giữ xác thực Tailscale, signaling, heartbeat và kênh dự phòng. B-frames và lookahead tắt, buffer mã hóa nhỏ, receiver yêu cầu buffer phát thấp. Encoder được dừng khi đổi profile/đóng phiên; Windows Job Objects ngăn host hoặc encoder sống sót khi ứng dụng bị đóng đột ngột.
+DXGI Desktop Duplication (`ddagrab`) → FFmpeg H.264 encoder (ưu tiên GPU, dự phòng CPU x264) → RTP localhost → Rust WebRTC → DTLS/SRTP qua Tailscale → WebView2/browser. Chỉ quảng bá ICE IPv4 của Tailscale; không cấu hình public STUN/TURN. Chuột dùng DataChannel unordered/unreliable để tránh chờ gói cũ; phím/nút dùng DataChannel reliable. WebSocket giữ xác thực Tailscale, signaling, heartbeat và kênh dự phòng. B-frames và lookahead tắt, buffer mã hóa nhỏ, receiver yêu cầu buffer phát thấp. Encoder được dừng khi đổi profile/đóng phiên; Windows Job Objects ngăn host hoặc encoder sống sót khi ứng dụng bị đóng đột ngột.
 
 Capture DXGI vẫn có bước tải frame về RAM và đổi màu trước encoder; đây chưa phải pipeline GPU zero-copy. Mục tiêu là 60 fps, không cam kết mọi GPU/mạng đều đạt 60. Chất lượng và mức bitrate thay đổi bằng selector. Trên mạng nghẽn, chọn 720p60 hoặc 720p30; chưa có bộ điều khiển bitrate thích ứng tự động. IDR định kỳ mỗi giây và WebRTC NACK hỗ trợ phục hồi mất gói.
 
-Thanh thông số hiển thị fps nhận được, bitrate nhận, RTT, thời gian giải mã và thời gian bộ đệm. Các giá trị giải mã/bộ đệm không phải độ trễ từ thao tác tới màn hình. Kiểm thử loopback hiện đạt xấp xỉ 60 fps ở 1920×1080 bằng AMD AMF; báo cáo thực tế trong `test-results/hardware-stream.json` và `native-video.json`. Cần hai thiết bị và mạng thực để xác nhận trải nghiệm từ xa, nhất là khi Tailscale phải qua DERP.
+Thanh thông số hiển thị fps nhận được, bitrate nhận, RTT, thời gian giải mã và thời gian bộ đệm. Các giá trị giải mã/bộ đệm không phải độ trễ từ thao tác tới màn hình. Kiểm thử loopback hiện đạt xấp xỉ 60 fps ở 1920×1080 bằng AMD AMF; báo cáo thực tế trong `test-results/encoder-stream.json` và `native-video.json`. Cần hai thiết bị và mạng thực để xác nhận trải nghiệm từ xa, nhất là khi Tailscale phải qua DERP.
 
 ## Điện thoại
 

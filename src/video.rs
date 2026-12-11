@@ -1,4 +1,4 @@
-//! Hardware encoder -> localhost RTP -> DTLS/SRTP over the Tailscale interface.
+//! GPU or CPU encoder -> localhost RTP -> DTLS/SRTP over the Tailscale interface.
 use anyhow::{anyhow, Context, Result};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -87,6 +87,10 @@ fn encoder_args(name: &str) -> Vec<&str> {
             "-profile:v",
             "constrained_baseline",
         ],
+        "libx264" => vec![
+            "-c:v", "libx264", "-preset", "ultrafast", "-tune", "zerolatency",
+            "-profile:v", "baseline", "-pix_fmt", "yuv420p",
+        ],
         _ => vec![
             "-c:v",
             "h264_qsv",
@@ -104,7 +108,7 @@ fn encoder_args(name: &str) -> Vec<&str> {
 pub async fn encoder() -> Result<Encoder, String> {
     ENCODER.get_or_init(|| async {
         let mut errors=Vec::new();
-        for (name,label) in [("h264_nvenc","NVIDIA NVENC"),("h264_amf","AMD AMF"),("h264_qsv","Intel Quick Sync")] {
+        for (name,label) in [("h264_nvenc","NVIDIA NVENC"),("h264_amf","AMD AMF"),("h264_qsv","Intel Quick Sync"),("libx264","CPU · H.264 (x264)")] {
             let mut c=command(); c.args(["-hide_banner","-loglevel","error","-f","lavfi","-i","color=size=1280x720:rate=60","-frames:v","3","-vf","format=nv12"]);
             c.args(encoder_args(name)).args(["-bf","0","-f","null","-"]);
             match tokio::time::timeout(Duration::from_secs(12),c.output()).await {
@@ -113,7 +117,7 @@ pub async fn encoder() -> Result<Encoder, String> {
                 other=>errors.push(format!("{label}: {other:?}")),
             }
         }
-        Err(format!("Không khởi tạo được mã hóa phần cứng. Kiểm tra GPU/driver hoặc chọn JPEG tương thích. {}",errors.join("\n")))
+        Err(format!("Không khởi tạo được mã hóa H.264 bằng GPU hoặc CPU. Kiểm tra FFmpeg hoặc chọn JPEG tương thích. {}",errors.join("\n")))
     }).await.clone()
 }
 
@@ -279,8 +283,10 @@ async fn stream(
     enc: Encoder,
     events: mpsc::Sender<Value>,
 ) -> Result<()> {
-    let width = opts.width.clamp(640, 3840) / 2 * 2;
-    let fps = opts.fps.clamp(15, 60);
+    // Keep software encoding responsive on machines without a video encoder.
+    let software = enc.name == "libx264";
+    let width = opts.width.clamp(640, if software { 1280 } else { 3840 }) / 2 * 2;
+    let fps = opts.fps.clamp(15, if software { 30 } else { 60 });
     let rate = opts.bitrate.clamp(1000, 50000);
     let udp = tokio::net::UdpSocket::bind("127.0.0.1:0").await?;
     let port = udp.local_addr()?.port();
