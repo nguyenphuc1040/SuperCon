@@ -9,8 +9,8 @@ export function sessionMarkup() {
     <button id="disconnect" class="icon-button disconnect" aria-label="Ngắt kết nối" title="Ngắt kết nối">${icon('disconnect')}</button>
   </div>
   <div id="video-settings" class="popover" popover><h2>Cài đặt phiên</h2>
-    <label for="quality">Chất lượng hình ảnh</label><select id="quality"><option value="fast">720p · 60 fps · 6 Mbps</option><option value="balanced" selected>1080p · 60 fps · 12 Mbps</option><option value="sharp">1080p · 60 fps · 20 Mbps</option><option value="low">720p · 30 fps · 3 Mbps</option></select>
-    <label for="transport">Đường truyền</label><select id="transport"><option value="webrtc">H.264 tự động (GPU / CPU)</option><option value="jpeg">JPEG tương thích</option></select><p class="setting-note">Ưu tiên GPU; nếu không hỗ trợ sẽ dùng CPU, tối đa 720p · 30 fps.</p>
+    <label for="quality">Chất lượng hình ảnh</label><select id="quality"><option value="fast">720p · 60 fps · 6 Mbps</option><option value="balanced" selected>1080p · 60 fps · 12 Mbps</option><option value="sharp">1080p · 60 fps · 20 Mbps</option><option value="smooth">1080p · tối đa 120 fps · 25 Mbps</option><option value="low">720p · 30 fps · 3 Mbps</option></select>
+    <label for="transport">Đường truyền</label><select id="transport"><option value="webrtc">H.264 tự động (GPU / CPU)</option><option value="jpeg">JPEG tương thích</option></select><p class="setting-note">Ưu tiên GPU; nếu không hỗ trợ sẽ dùng CPU, giới hạn theo tốc độ CPU đo được. Fps cao hơn 60 cần màn hình tần số quét cao ở cả hai máy; máy chủ tự giới hạn theo tần số quét màn hình chính.</p>
     <label class="check-row native-only"><input id="capture-keys" type="checkbox" checked> Dùng phím hệ thống trên máy từ xa</label><p class="setting-note native-only">Ctrl + Shift + F12 để trả phím về máy này.</p>
     <details><summary>Thông số kết nối</summary><div id="streaminfo" role="status"></div></details>
   </div>

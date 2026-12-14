@@ -276,7 +276,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             "/api/capabilities",
             get(|| async move {
                 match video::encoder().await {
-                    Ok(e) => (StatusCode::OK, Json(json!({"hardware":e,"maxFps":60}))),
+                    Ok(e) => { let max_fps = video::fps_cap(&e); (StatusCode::OK, Json(json!({"hardware":e,"maxFps":max_fps,"displayHz":video::display_hz()}))) }
                     Err(e) => (StatusCode::OK, Json(json!({"hardware":null,"error":e}))),
                 }
             }),

@@ -12,7 +12,7 @@ if (ui.touch) mobile = createMobileControls({ send, input, viewport });
 let ws, pc, pointer, control;
 let statsTimer, frameUrl, decoderBusy = false, negotiation = 0, encoderLabel = '', previousStats;
 let wantsConnection = false, reconnectTimer, retries = 0, jpegFrames = 0, lastJpeg = performance.now();
-const profiles = {fast:{width:1280,fps:60,bitrate:6000},balanced:{width:1920,fps:60,bitrate:12000},sharp:{width:1920,fps:60,bitrate:20000},low:{width:1280,fps:30,bitrate:3000}};
+const profiles = {fast:{width:1280,fps:60,bitrate:6000},balanced:{width:1920,fps:60,bitrate:12000},smooth:{width:1920,fps:120,bitrate:25000},sharp:{width:1920,fps:60,bitrate:20000},low:{width:1280,fps:30,bitrate:3000}};
 function send(o) {
   const text = JSON.stringify(o);
   const channel = ['move','relative'].includes(o.type) ? pointer : control;

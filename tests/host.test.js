@@ -47,7 +47,7 @@ test('GPU/CPU WebRTC, authentication, discovery, reconnect and JPEG fallback', {
       const software=stats.encoder.includes('CPU');
       assert.ok(stats.fps>(software?15:40),`Expected sustained video, received ${stats.fps} fps (${stats.encoder})`);
       assert.ok(stats.encoder.match(/AMF|NVENC|Quick Sync|CPU/));
-      if(software){assert.ok(stats.width<=1280);assert.ok(stats.fps<=35);}
+      if(software){assert.ok(stats.width<=1920);assert.ok(stats.fps<=125);}
     }
     if(mobile){
       assert.equal(await page.locator('#trackpad').isVisible(),true);

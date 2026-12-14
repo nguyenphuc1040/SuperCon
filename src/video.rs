@@ -37,6 +37,9 @@ use webrtc::{
 pub struct Encoder {
     pub name: String,
     pub label: String,
+    /// Highest capture width and frame rate this encoder can sustain on this machine.
+    pub max_width: u32,
+    pub max_fps: u32,
 }
 static ENCODER: OnceCell<Result<Encoder, String>> = OnceCell::const_new();
 pub fn ffmpeg() -> PathBuf {
@@ -112,13 +115,64 @@ pub async fn encoder() -> Result<Encoder, String> {
             let mut c=command(); c.args(["-hide_banner","-loglevel","error","-f","lavfi","-i","color=size=1280x720:rate=60","-frames:v","3","-vf","format=nv12"]);
             c.args(encoder_args(name)).args(["-bf","0","-f","null","-"]);
             match tokio::time::timeout(Duration::from_secs(12),c.output()).await {
-                Ok(Ok(o)) if o.status.success()=>return Ok(Encoder{name:name.into(),label:label.into()}),
+                Ok(Ok(o)) if o.status.success()=>{
+                    let (max_width,max_fps)=if name=="libx264" {software_limits().await} else {(3840,MAX_FPS)};
+                    return Ok(Encoder{name:name.into(),label:label.into(),max_width,max_fps});
+                }
                 Ok(Ok(o))=>errors.push(format!("{label}: {}",String::from_utf8_lossy(&o.stderr).chars().take(700).collect::<String>())),
                 other=>errors.push(format!("{label}: {other:?}")),
             }
         }
         Err(format!("Không khởi tạo được mã hóa H.264 bằng GPU hoặc CPU. Kiểm tra FFmpeg hoặc chọn JPEG tương thích. {}",errors.join("\n")))
     }).await.clone()
+}
+
+/// Upper bound for any profile; the live cap is also limited by the display refresh rate.
+pub const MAX_FPS: u32 = 120;
+
+/// Desktop Duplication delivers at most one new frame per refresh of the captured display,
+/// so streaming above the primary display's refresh rate only duplicates frames.
+pub fn display_hz() -> u32 {
+    use windows_sys::Win32::Graphics::Gdi::{EnumDisplaySettingsW, DEVMODEW, ENUM_CURRENT_SETTINGS};
+    unsafe {
+        let mut mode: DEVMODEW = std::mem::zeroed();
+        mode.dmSize = std::mem::size_of::<DEVMODEW>() as u16;
+        if EnumDisplaySettingsW(std::ptr::null(), ENUM_CURRENT_SETTINGS, &mut mode) != 0 && mode.dmDisplayFrequency > 1 {
+            mode.dmDisplayFrequency.clamp(30, 240)
+        } else {
+            60
+        }
+    }
+}
+
+/// Highest frame rate a session may use right now on this machine.
+pub fn fps_cap(enc: &Encoder) -> u32 {
+    enc.max_fps.min(display_hz()).max(15)
+}
+
+/// GPUs without a video encoder (e.g. Radeon RX 6500 XT, F-series Intel CPUs) fall back to
+/// x264. Measure this CPU's encode speed instead of assuming it is slow: a modern desktop CPU
+/// encodes 1080p at several hundred fps with ultrafast, so it can stream 1080p60.
+async fn software_limits() -> (u32, u32) {
+    const FRAMES: u32 = 120;
+    // Run twice and keep the faster run: the first one can be slowed by a cold start.
+    let mut fps_1080 = 0.0f64;
+    for _ in 0..2 {
+        let mut c = command();
+        c.args(["-hide_banner","-loglevel","error","-f","lavfi","-i","testsrc2=size=1920x1080:rate=60",
+            "-frames:v",&FRAMES.to_string(),"-vf","format=nv12"]);
+        c.args(encoder_args("libx264")).args(["-b:v","12000k","-bf","0","-f","null","-"]);
+        let started = std::time::Instant::now();
+        if matches!(tokio::time::timeout(Duration::from_secs(15), c.output()).await, Ok(Ok(o)) if o.status.success()) {
+            fps_1080 = fps_1080.max(FRAMES as f64 / started.elapsed().as_secs_f64().max(0.001));
+        }
+    }
+    if fps_1080 == 0.0 { return (1280, 30); }
+    // Leave ~2.5x headroom for capture, colour conversion and the rest of the session.
+    // 720p has 2.25x fewer pixels than 1080p.
+    let width = if fps_1080 >= 150.0 { 1920 } else { 1280 };
+    let budget = if width == 1920 { fps_1080 } else { fps_1080 * 2.25 } / 2.5;
+    (width, (budget as u32).clamp(30, MAX_FPS))
 }
 
 #[derive(Clone, Deserialize)]
@@ -192,7 +246,7 @@ pub async fn start(
         RTCRtpCodecCapability {
             mime_type: MIME_TYPE_H264.into(),
             clock_rate: 90000,
-            sdp_fmtp_line: "level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=42e01f"
+            sdp_fmtp_line: "level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=42e034"
                 .into(),
             ..Default::default()
         },
@@ -283,11 +337,10 @@ async fn stream(
     enc: Encoder,
     events: mpsc::Sender<Value>,
 ) -> Result<()> {
-    // Keep software encoding responsive on machines without a video encoder.
-    let software = enc.name == "libx264";
-    let width = opts.width.clamp(640, if software { 1280 } else { 3840 }) / 2 * 2;
-    let fps = opts.fps.clamp(15, if software { 30 } else { 60 });
-    let rate = opts.bitrate.clamp(1000, 50000);
+    // Software encoding is limited to what this CPU measured it can sustain.
+    let width = opts.width.clamp(640, enc.max_width.max(640)) / 2 * 2;
+    let fps = opts.fps.clamp(15, fps_cap(&enc));
+    let rate = opts.bitrate.clamp(1000, 60000);
     let udp = tokio::net::UdpSocket::bind("127.0.0.1:0").await?;
     let port = udp.local_addr()?.port();
     let mut cmd = command();
